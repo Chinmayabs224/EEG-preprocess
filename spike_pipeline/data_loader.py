@@ -10,9 +10,40 @@ memory usage bounded regardless of file size.
 import numpy as np
 import pyedflib
 import logging
-from typing import Generator, Tuple, Optional
+from typing import Generator, List, Tuple, Optional
 
 from .config import PipelineConfig
+
+# Keywords identifying non-EEG channels (annotation, status, physiological)
+NON_EEG_KEYWORDS = [
+    'ANNO', 'STATUS', 'EVENT', 'STIM', 'TRIGGER',
+    'ECG', 'EMG', 'EOG', 'EKG', 'PHOTIC', 'IBI', 'BURSTS', 'SUPPR',
+]
+
+
+def _pick_eeg_channel_indices(
+    reader: pyedflib.EdfReader,
+    n_channels: int,
+    logger: Optional[logging.Logger] = None,
+) -> List[int]:
+    """Return indices of true EEG channels, excluding annotation/status channels.
+
+    Selects up to *n_channels* channels whose labels do **not** contain any
+    of the ``NON_EEG_KEYWORDS``.
+    """
+    all_labels = reader.getSignalLabels()
+    eeg_indices = [
+        i for i, label in enumerate(all_labels)
+        if not any(kw in label.upper() for kw in NON_EEG_KEYWORDS)
+    ]
+    selected = eeg_indices[:n_channels]
+    if logger:
+        logger.debug(
+            f"    Channel selection: {len(all_labels)} total signals, "
+            f"{len(eeg_indices)} EEG, using {len(selected)} "
+            f"(labels: {[all_labels[i] for i in selected[:5]]}...)"
+        )
+    return selected
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -58,8 +89,11 @@ def load_edf_chunks(
         fs = int(reader.getSampleFrequency(0))
         total_samples = reader.getNSamples()[0]
 
-        # Use actual channel count from file, capped at config
-        n_ch = min(n_signals, config.n_channels)
+        # Select EEG channels by name, not index
+        eeg_indices = _pick_eeg_channel_indices(
+            reader, config.n_channels, logger
+        )
+        n_ch = len(eeg_indices)
         chunk_samples = int(config.chunk_duration_sec * fs)
 
         if logger:
@@ -67,7 +101,7 @@ def load_edf_chunks(
             logger.debug(
                 f"  EDF: {n_signals} signals, {fs} Hz, "
                 f"{total_samples} samples ({duration_min:.1f} min), "
-                f"using {n_ch} channels, chunk={chunk_samples} samples"
+                f"using {n_ch} EEG channels, chunk={chunk_samples} samples"
             )
 
         # Yield chunks
@@ -76,8 +110,8 @@ def load_edf_chunks(
             n_read = min(chunk_samples, total_samples - start)
             chunk = np.zeros((n_ch, n_read), dtype=np.float64)
 
-            for ch in range(n_ch):
-                chunk[ch, :] = reader.readSignal(ch, start, n_read)
+            for out_idx, raw_idx in enumerate(eeg_indices):
+                chunk[out_idx, :] = reader.readSignal(raw_idx, start, n_read)
 
             yield chunk, start, fs
             start += n_read
@@ -114,14 +148,18 @@ def load_edf_full(
     """
     try:
         with pyedflib.EdfReader(filepath) as reader:
-            n_signals = reader.signals_in_file
             fs = int(reader.getSampleFrequency(0))
             n_samples = reader.getNSamples()[0]
-            n_ch = min(n_signals, config.n_channels)
+
+            # Select EEG channels by name, not index
+            eeg_indices = _pick_eeg_channel_indices(
+                reader, config.n_channels, logger
+            )
+            n_ch = len(eeg_indices)
 
             signals = np.zeros((n_ch, n_samples), dtype=np.float64)
-            for ch in range(n_ch):
-                signals[ch, :] = reader.readSignal(ch)
+            for out_idx, raw_idx in enumerate(eeg_indices):
+                signals[out_idx, :] = reader.readSignal(raw_idx)
 
         if logger:
             logger.debug(

@@ -12,6 +12,7 @@ progress bars via ``tqdm``.
 import os
 import csv
 import time
+import random
 import numpy as np
 import torch
 import logging
@@ -269,6 +270,37 @@ def run_full_pipeline(config: PipelineConfig):
         logger.error("No EDF files found. Exiting.")
         return
 
+    # ── Preflight: validate channel counts across sample of files ──
+    logger.info(f"\n{'─' * 60}")
+    logger.info("  Preflight check: sampling files for channel validation ...")
+    logger.info(f"{'─' * 60}")
+
+    sample_files = random.sample(manifest, min(10, len(manifest)))
+    channel_counts_found = set()
+
+    for fi in sample_files:
+        try:
+            for chunk, _, chunk_fs in load_edf_chunks(fi.path, config, None):
+                channel_counts_found.add(chunk.shape[0])
+                break  # only need first chunk
+        except Exception as e:
+            logger.warning(f"  Preflight warning for {fi.filename}: {e}")
+
+    logger.info(f"  Channel counts after loading: {channel_counts_found}")
+
+    if len(channel_counts_found) > 1:
+        logger.warning(
+            f"  ⚠ Mixed channel counts detected: {channel_counts_found}. "
+            f"epoch_features() padding/truncation will normalize to {config.n_channels}."
+        )
+    elif channel_counts_found == {config.n_channels}:
+        logger.info(f"  ✅ All sampled files have consistent {config.n_channels} channels.")
+    else:
+        logger.info(
+            f"  Channel counts {channel_counts_found} differ from config "
+            f"n_channels={config.n_channels}; padding/truncation will apply."
+        )
+
     # ── Step 2: Process all files ────────────────────────────────
     logger.info(f"\n{'─' * 60}")
     logger.info(f"  Processing {len(manifest)} EDF files ...")
@@ -333,11 +365,18 @@ def run_full_pipeline(config: PipelineConfig):
     scaler.fit(np.concatenate(all_feats, axis=0))
     del all_feats  # free memory
 
-    if HAS_JOBLIB:
-        joblib.dump(scaler, scaler_path)
-        logger.info(f"  Scaler fitted on train subjects only ({len(train_subjects)}/{len(all_subjects)}) → saved to {scaler_path}")
-    else:
-        logger.info(f"  Scaler fitted on train subjects only ({len(train_subjects)}/{len(all_subjects)}) (joblib not available, not saved)")
+    # Log scaler diagnostics
+    logger.info(f"  Scaler fitted: mean shape={scaler.mean_.shape}, var shape={scaler.var_.shape}")
+    logger.info(f"  Expected feature dim: {scaler.mean_.shape[0]}")
+
+    try:
+        if HAS_JOBLIB:
+            joblib.dump(scaler, scaler_path)
+            logger.info(f"  Scaler fitted on train subjects only ({len(train_subjects)}/{len(all_subjects)}) → saved to {scaler_path}")
+        else:
+            logger.warning(f"  Scaler fitted on train subjects only ({len(train_subjects)}/{len(all_subjects)}) (joblib not available, not saved)")
+    except Exception as e:
+        logger.error(f"  Failed to save scaler: {e} — continuing without saving")
 
     # ── Pass 2: Process all files with fitted scaler ──
     logger.info(f"\n{'─' * 60}")
@@ -351,7 +390,20 @@ def run_full_pipeline(config: PipelineConfig):
             iterator = tqdm(manifest, desc="Processing files",
                            unit="file")
         for file_info in iterator:
-            result = process_single_file(file_info, config, scaler=scaler, logger=logger)
+            try:
+                result = process_single_file(
+                    file_info, config, scaler=scaler, logger=logger
+                )
+            except Exception as e:
+                logger.error(
+                    f"  ✗ Unexpected failure for {file_info.filename}: {e}"
+                )
+                result = {
+                    "filename": file_info.filename,
+                    "subject_id": file_info.subject_id,
+                    "status": "FAILED",
+                    "error": str(e),
+                }
             results.append(result)
     else:
         # Parallel processing

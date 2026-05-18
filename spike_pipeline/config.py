@@ -147,3 +147,7 @@ class PipelineConfig:
                 f"save_format must be one of {valid_formats}, "
                 f"got '{self.save_format}'"
             )
+        if self.n_channels <= 0:
+            raise ValueError(f"n_channels must be positive, got {self.n_channels}")
+        if self.n_filters <= 0:
+            raise ValueError(f"n_filters must be positive, got {self.n_filters}")

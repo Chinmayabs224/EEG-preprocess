@@ -78,17 +78,23 @@ class FilterbankExtractor:
         -------
         np.ndarray, shape ``(n_filters × n_channels,)``
         """
+        n_ch_target = self.config.n_channels
+
+        # Truncate if too many channels
+        if epoch.shape[0] > n_ch_target:
+            epoch = epoch[:n_ch_target]
+        # Pad with zeros if too few channels
+        elif epoch.shape[0] < n_ch_target:
+            pad = np.zeros(
+                (n_ch_target - epoch.shape[0], epoch.shape[1]),
+                dtype=epoch.dtype,
+            )
+            epoch = np.concatenate([epoch, pad], axis=0)
+
+        # Now guaranteed: epoch.shape[0] == n_ch_target
         feats = []
-        # Enforce exactly config.n_channels so every file produces the
-        # same feature dimension regardless of actual EDF channel count.
-        # Truncate extra channels; zero-pad if fewer than expected.
-        target_n_ch = self.config.n_channels
-        actual_n_ch = epoch.shape[0]
-        for ch in range(target_n_ch):
-            if ch < actual_n_ch:
-                sig = epoch[ch]
-            else:
-                sig = np.zeros(epoch.shape[1], dtype=epoch.dtype)
+        for ch in range(n_ch_target):
+            sig = epoch[ch]
             for b, a in self.filters:
                 filt = filtfilt(b, a, sig)
                 energy = np.log1p(np.sum(filt ** 2))
