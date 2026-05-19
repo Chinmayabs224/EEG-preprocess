@@ -308,14 +308,13 @@ def run_full_pipeline(config: PipelineConfig):
 
     results = []
 
-    # ── Fit scaler on TRAIN subjects only ──────────────────────────
+    # ── Fit scaler on TRAIN subjects only (incremental) ────────────
     logger.info(f"\n{'─' * 60}")
-    logger.info(f"  Pass 1: Collecting filterbank features to fit scaler (train subjects only) ...")
+    logger.info(f"  Pass 1: Fitting scaler incrementally on train subjects ...")
     logger.info(f"{'─' * 60}")
 
     scaler_path = os.path.join(config.output_dir, "scaler.pkl")
     extractor = FilterbankExtractor(config)
-    all_feats = []
 
     # Determine train subjects using same seed and ratio as dataset.py
     all_subjects = sorted(set(fi.subject_id for fi in manifest))
@@ -328,14 +327,17 @@ def run_full_pipeline(config: PipelineConfig):
 
     feat_iterator = manifest
     if HAS_TQDM:
-        feat_iterator = tqdm(manifest, desc="Collecting features", unit="file")
+        feat_iterator = tqdm(manifest, desc="Fitting scaler", unit="file")
+
+    scaler = StandardScaler()
+    n_files_fitted = 0
 
     for file_info in feat_iterator:
         if file_info.subject_id not in train_subjects:
             continue   # ← ONLY fit on train subjects
         try:
             all_chunks = []
-            for chunk, chunk_start, chunk_fs in load_edf_chunks(
+            for chunk, _, chunk_fs in load_edf_chunks(
                 file_info.path, config, logger
             ):
                 cleaned = preprocess_chunk(chunk, chunk_fs, config)
@@ -343,27 +345,27 @@ def run_full_pipeline(config: PipelineConfig):
             if not all_chunks:
                 continue
             preprocessed = np.concatenate(all_chunks, axis=1)
+            del all_chunks  # free immediately
+
             labels_dict = build_labels(
-                preprocessed.shape[1], file_info.seizure_intervals,
+                preprocessed.shape[1],
+                file_info.seizure_intervals,
                 config.sampling_rate,
             )
-            X_feat, y = extractor.extract_windows(
+            X_feat, _ = extractor.extract_windows(
                 preprocessed, labels_dict["binary"]
             )
-            all_feats.append(X_feat)
+            del preprocessed  # free immediately
+
+            if X_feat.ndim == 2 and len(X_feat) > 0:
+                scaler.partial_fit(X_feat)  # incremental, no RAM buildup
+                n_files_fitted += 1
+            del X_feat  # free immediately
+
         except Exception as exc:
             logger.warning(f"  ⚠ Skipping {file_info.filename} in scaler pass: {exc}")
 
-    # Safety: filter out any feature arrays with mismatched dimensions
-    feat_dims = [f.shape[1] for f in all_feats]
-    most_common_dim = max(set(feat_dims), key=feat_dims.count)
-    logger.info(f"  Feature dims found: {set(feat_dims)}, using: {most_common_dim}")
-    all_feats = [f for f in all_feats if f.shape[1] == most_common_dim]
-    logger.info(f"  Kept {len(all_feats)} files after dimension filtering")
-
-    scaler = StandardScaler()
-    scaler.fit(np.concatenate(all_feats, axis=0))
-    del all_feats  # free memory
+    logger.info(f"  Scaler fitted incrementally on {n_files_fitted} train files")
 
     # Log scaler diagnostics
     logger.info(f"  Scaler fitted: mean shape={scaler.mean_.shape}, var shape={scaler.var_.shape}")
