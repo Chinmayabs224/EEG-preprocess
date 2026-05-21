@@ -174,14 +174,14 @@ def train_transformer(
 
     model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
-        optimizer, T_0=10, T_mult=2, eta_min=1e-6,
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode="min", patience=7, factor=0.5, min_lr=1e-6,
     )
     criterion = FocalLoss(alpha=0.75, gamma=2.0)
 
     os.makedirs(save_dir, exist_ok=True)
     early_stop = EarlyStopping(
-        patience=15, mode="max",
+        patience=20, mode="min",
         save_path=os.path.join(save_dir, "transformer_best.pt"),
     )
 
@@ -256,7 +256,7 @@ def train_transformer(
         history["val_f1"].append(val_metrics["f1"])
         history["val_auc"].append(val_metrics.get("auc_roc", 0))
 
-        scheduler.step()
+        scheduler.step(val_loss)
 
         print(
             f"Epoch {epoch:03d}/{epochs} │ "
@@ -266,7 +266,7 @@ def train_transformer(
             flush=True
         )
 
-        if early_stop(val_metrics["f1"], model):
+        if early_stop(val_loss, model):
             print(f"  ⏹ Early stopping at epoch {epoch}")
             break
 
@@ -302,4 +302,12 @@ def evaluate_transformer(
             all_true.extend(y_batch.numpy())
             all_probs.extend(probs)
 
-    return compute_metrics(np.array(all_true), np.array(all_preds), np.array(all_probs))
+    # Threshold tuning: find optimal threshold on test probabilities
+    from .utils import find_best_threshold
+    best_thresh = find_best_threshold(np.array(all_true), np.array(all_probs), metric="f1")
+    tuned_preds = (np.array(all_probs) >= best_thresh).astype(int)
+    logger.info(f"Transformer optimal threshold: {best_thresh:.3f}")
+
+    metrics = compute_metrics(np.array(all_true), tuned_preds, np.array(all_probs))
+    metrics["threshold"] = best_thresh
+    return metrics

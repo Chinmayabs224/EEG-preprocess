@@ -34,7 +34,7 @@ def parse_args():
                    choices=["autoencoder", "lstm", "cnn", "transformer"])
     p.add_argument("--epochs", type=int, default=50)
     p.add_argument("--batch_size", type=int, default=64)
-    p.add_argument("--seq_len", type=int, default=10, help="Sequence length (default: 10, was 30)")
+    p.add_argument("--seq_len", type=int, default=30, help="Sequence length (default: 30)")
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--max_files", type=int, default=None)
     p.add_argument("--seed", type=int, default=42)
@@ -197,7 +197,7 @@ def main():
         from .utils import get_class_weights, plot_training_history, plot_confusion_matrix, print_metrics, save_model_and_metrics
 
         seq_loaders = get_dataloaders(splits, seq_len=args.seq_len, batch_size=args.batch_size,
-                                      mode="classification", use_weighted_sampler=True,
+                                      mode="classification", use_weighted_sampler=False,
                                       augment_seizure=args.augment_seizure)
 
         _, train_labs = splits["train"]
@@ -239,7 +239,7 @@ def main():
         from .utils import get_class_weights, plot_training_history, plot_confusion_matrix, print_metrics, save_model_and_metrics
 
         cnn_loaders = get_dataloaders(splits, batch_size=args.batch_size, mode="cnn",
-                                      use_weighted_sampler=True, augment_seizure=args.augment_seizure)
+                                      use_weighted_sampler=False, augment_seizure=args.augment_seizure)
 
         _, train_labs = splits["train"]
         class_weights = get_class_weights(train_labs, device)
@@ -285,7 +285,7 @@ def main():
         from .utils import get_class_weights, plot_training_history, plot_confusion_matrix, print_metrics, save_model_and_metrics
 
         seq_loaders = get_dataloaders(splits, seq_len=args.seq_len, batch_size=args.batch_size,
-                                      mode="classification", use_weighted_sampler=True,
+                                      mode="classification", use_weighted_sampler=False,
                                       augment_seizure=args.augment_seizure)
 
         _, train_labs = splits["train"]

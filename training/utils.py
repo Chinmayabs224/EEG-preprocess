@@ -59,7 +59,12 @@ class FocalLoss(nn.Module):
         pt = torch.exp(-ce_loss)  # probability of correct class
 
         # Per-sample alpha: α for seizure (1), (1-α) for normal (0)
-        alpha_t = torch.where(targets == 1, self.alpha, 1.0 - self.alpha)
+        # Use 0-dim tensors to avoid shape mismatch on some PyTorch versions
+        alpha_t = torch.where(
+            targets == 1,
+            torch.tensor(self.alpha, device=targets.device, dtype=ce_loss.dtype),
+            torch.tensor(1.0 - self.alpha, device=targets.device, dtype=ce_loss.dtype),
+        )
 
         focal_loss = alpha_t * (1 - pt) ** self.gamma * ce_loss
         return focal_loss.mean()
@@ -111,6 +116,13 @@ def compute_metrics(
     For seizure detection, we prioritize Recall (sensitivity) and F1
     over raw accuracy due to extreme class imbalance.
     """
+    # Guard against empty inputs
+    if len(y_true) == 0 or len(y_pred) == 0:
+        return {
+            "accuracy": 0.0, "precision": 0.0, "recall": 0.0,
+            "f1": 0.0, "auc_roc": 0.0, "specificity": 0.0,
+        }
+
     metrics = {
         "accuracy": accuracy_score(y_true, y_pred),
         "precision": precision_score(y_true, y_pred, zero_division=0),

@@ -381,8 +381,17 @@ def split_data(
             "test": (X_test, y_test),
         }
 
-    n_train = int(len(subjects) * train_ratio)
-    n_val   = int(len(subjects) * val_ratio)
+    # Guarantee at least 1 subject per split when possible
+    n_total = len(subjects)
+    n_train = max(1, int(n_total * train_ratio))
+    n_val   = max(1, int(n_total * val_ratio))
+    # Ensure we don't over-allocate
+    if n_train + n_val >= n_total:
+        n_val = max(1, n_total - n_train - 1) if n_total > 2 else 1
+        if n_train + n_val >= n_total:
+            n_train = n_total - n_val - 1
+    n_test = n_total - n_train - n_val
+    logger.info(f"Split allocation: train={n_train}, val={n_val}, test={n_test} subjects")
 
     train_subjects = subjects[:n_train]
     val_subjects   = subjects[n_train:n_train + n_val]
@@ -433,7 +442,7 @@ def get_dataloaders(
     seq_len: int = 30,
     batch_size: int = 64,
     mode: str = "classification",
-    use_weighted_sampler: bool = True,
+    use_weighted_sampler: bool = False,  # Disabled: FocalLoss handles imbalance; sampler would double-correct
     augment_seizure: bool = False,
 ) -> Dict[str, DataLoader]:
     """
