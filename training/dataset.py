@@ -250,6 +250,20 @@ def load_all_npz(
             if len(feats) == 0:
                 continue
 
+            # Subject-wise z-score normalization: remove subject-specific baseline
+            # Compute mean/std from NON-SEIZURE windows only so seizure signal
+            # appears as positive-z outliers, improving cross-patient generalization
+            normal_mask = (labs == 0)
+            if normal_mask.sum() > 10:  # enough normal samples
+                normal_feats = feats[normal_mask]
+                subj_mean = normal_feats.mean(axis=0)
+                subj_std = normal_feats.std(axis=0) + 1e-8
+            else:
+                # Fallback: z-score across all windows
+                subj_mean = feats.mean(axis=0)
+                subj_std = feats.std(axis=0) + 1e-8
+            feats = ((feats - subj_mean) / subj_std).astype(np.float32)
+
             # Subject ID = parent folder name (e.g. "chb01")
             subject_id = npz_file.parent.name
 
