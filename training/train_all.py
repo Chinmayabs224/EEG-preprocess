@@ -218,7 +218,8 @@ def main():
         all_p, all_t = [], []
         with torch.no_grad():
             for xb, yb in seq_loaders["test"]:
-                preds = lstm_model(xb.to(device)).argmax(dim=1).cpu().numpy()
+                probs = torch.nn.functional.softmax(lstm_model(xb.to(device)), dim=1)[:, 1].cpu().numpy()
+                preds = (probs >= lstm_metrics["threshold"]).astype(int)
                 all_p.extend(preds); all_t.extend(yb.numpy())
         plot_confusion_matrix(np.array(all_t), np.array(all_p),
                               save_path=os.path.join(args.plots_dir, "lstm_confusion.png"), model_name="BiLSTM + Attention")
@@ -263,7 +264,8 @@ def main():
         all_p, all_t = [], []
         with torch.no_grad():
             for xb, yb in cnn_loaders["test"]:
-                preds = cnn_model(xb.to(device)).argmax(dim=1).cpu().numpy()
+                probs = torch.nn.functional.softmax(cnn_model(xb.to(device)), dim=1)[:, 1].cpu().numpy()
+                preds = (probs >= cnn_metrics["threshold"]).astype(int)
                 all_p.extend(preds); all_t.extend(yb.numpy())
         plot_confusion_matrix(np.array(all_t), np.array(all_p),
                               save_path=os.path.join(args.plots_dir, "cnn_confusion.png"),
@@ -307,7 +309,8 @@ def main():
         all_p, all_t = [], []
         with torch.no_grad():
             for xb, yb in seq_loaders["test"]:
-                preds = tf_model(xb.to(device)).argmax(dim=1).cpu().numpy()
+                probs = torch.nn.functional.softmax(tf_model(xb.to(device)), dim=1)[:, 1].cpu().numpy()
+                preds = (probs >= tf_metrics["threshold"]).astype(int)
                 all_p.extend(preds); all_t.extend(yb.numpy())
         plot_confusion_matrix(np.array(all_t), np.array(all_p),
                               save_path=os.path.join(args.plots_dir, "transformer_confusion.png"), model_name="Transformer")
