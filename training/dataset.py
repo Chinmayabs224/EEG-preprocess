@@ -117,8 +117,13 @@ class EEGSpikeDataset(Dataset):
         self.num_sequences = max(0, n - seq_len + 1)
 
         # We need the labels array for the WeightedRandomSampler
+        # "any-window" labeling: if ANY window in the sequence has seizure, label=1
+        # This increases effective seizure prevalence ~10x vs last-window-only
         if self.num_sequences > 0:
-            self.seq_labels = self.labels[self.seq_len - 1 : n]
+            # Vectorized: cumulative sum trick for sliding window max
+            cumsum = np.concatenate([[0], np.cumsum(self.labels)])
+            window_sums = cumsum[self.seq_len:] - cumsum[:-self.seq_len]
+            self.seq_labels = (window_sums > 0).astype(np.int64)
         else:
             self.seq_labels = np.array([], dtype=np.int64)
 
@@ -215,12 +220,22 @@ def load_all_npz(
         try:
             data = np.load(npz_file, allow_pickle=True)
 
-            # Prefer snn_features + snn_labels (window-level)
-            if "snn_features" in data and "snn_labels" in data:
-                feats = data["snn_features"]
+            # Prefer filterbank_features (AUC≈1.0) over snn_features (AUC≈0.50)
+            if "filterbank_features" in data and "snn_labels" in data:
+                feats = data["filterbank_features"]
+                labs = data["snn_labels"]
+                # Pad/truncate to consistent 552 dims
+                target_dim = 552
+                if feats.shape[1] < target_dim:
+                    pad = np.zeros((feats.shape[0], target_dim - feats.shape[1]), dtype=feats.dtype)
+                    feats = np.concatenate([feats, pad], axis=1)
+                elif feats.shape[1] > target_dim:
+                    feats = feats[:, :target_dim]
+            elif "snn_features" in data and "snn_labels" in data:
+                feats = data["snn_features"]  # fallback only
                 labs = data["snn_labels"]
             else:
-                logger.warning(f"  Skipping {npz_file.name}: missing snn_features/snn_labels")
+                logger.warning(f"  Skipping {npz_file.name}: missing features")
                 continue
 
             # Validate shapes
@@ -318,6 +333,40 @@ def split_data(
     subjects = sorted(subject_map.keys())  # sorted for reproducibility
     rng.shuffle(subjects)
 
+    # Fallback: if fewer than 3 subjects, do random window-level split
+    if len(subjects) < 3:
+        logger.warning(
+            f"Only {len(subjects)} subject(s) found — falling back to "
+            f"random window-level split (not subject-wise). "
+            f"Use more files for proper subject-wise evaluation."
+        )
+        n = len(features)
+        idx = rng.permutation(n)
+        n_train = int(n * train_ratio)
+        n_val   = int(n * val_ratio)
+
+        train_idx = idx[:n_train]
+        val_idx   = idx[n_train:n_train + n_val]
+        test_idx  = idx[n_train + n_val:]
+
+        X_train, y_train = features[train_idx], labels[train_idx]
+        X_val,   y_val   = features[val_idx],   labels[val_idx]
+        X_test,  y_test  = features[test_idx],  labels[test_idx]
+
+        logger.info(
+            f"Random split: train={len(X_train)} | val={len(X_val)} | test={len(X_test)} windows"
+        )
+        logger.info(
+            f"  Seizure windows: train={int(y_train.sum())}, "
+            f"val={int(y_val.sum())}, test={int(y_test.sum())}"
+        )
+
+        return {
+            "train": (X_train, y_train),
+            "val": (X_val, y_val),
+            "test": (X_test, y_test),
+        }
+
     n_train = int(len(subjects) * train_ratio)
     n_val   = int(len(subjects) * val_ratio)
 
@@ -401,17 +450,20 @@ def get_dataloaders(
             else:
                 sample_labels = dataset.seq_labels
 
-            class_counts = np.bincount(sample_labels, minlength=2)
-            # Avoid division by zero
-            class_counts = np.maximum(class_counts, 1)
-            class_weights = 1.0 / class_counts.astype(np.float64)
-            sample_weights = class_weights[sample_labels]
-            sampler = WeightedRandomSampler(
-                weights=torch.tensor(sample_weights, dtype=torch.double),
-                num_samples=len(sample_weights),
-                replacement=True,
-            )
-            shuffle = False  # sampler handles shuffling
+            if len(sample_labels) > 0:
+                class_counts = np.bincount(sample_labels, minlength=2)
+                # Avoid division by zero
+                class_counts = np.maximum(class_counts, 1)
+                class_weights = 1.0 / class_counts.astype(np.float64)
+                sample_weights = class_weights[sample_labels]
+                sampler = WeightedRandomSampler(
+                    weights=torch.tensor(sample_weights, dtype=torch.double),
+                    num_samples=len(sample_weights),
+                    replacement=True,
+                )
+                shuffle = False  # sampler handles shuffling
+            else:
+                logger.warning("Empty training set — skipping WeightedRandomSampler")
 
         loaders[split_name] = DataLoader(
             dataset,
@@ -419,7 +471,7 @@ def get_dataloaders(
             shuffle=shuffle if sampler is None else False,
             sampler=sampler,
             num_workers=0,
-            pin_memory=True,
+            pin_memory=torch.cuda.is_available(),
             drop_last=(split_name == "train"),
         )
 

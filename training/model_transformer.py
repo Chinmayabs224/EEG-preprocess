@@ -170,14 +170,14 @@ def train_transformer(
 
     Returns training history dict.
     """
-    from .utils import EarlyStopping, compute_metrics
+    from .utils import EarlyStopping, compute_metrics, FocalLoss
 
     model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
         optimizer, T_0=10, T_mult=2, eta_min=1e-6,
     )
-    criterion = nn.CrossEntropyLoss(weight=class_weights.to(device))
+    criterion = FocalLoss(alpha=0.75, gamma=2.0)
 
     os.makedirs(save_dir, exist_ok=True)
     early_stop = EarlyStopping(

@@ -59,13 +59,16 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     os.makedirs(args.save_dir, exist_ok=True); os.makedirs(args.plots_dir, exist_ok=True)
 
+    # Base feature dimension (filterbank = 552, augmented = 563)
+    feature_dim = 552
+
     print(f"\n{'█' * 60}")
     print("█  EEG SEIZURE DETECTION — ENHANCED MODEL TRAINING")
     print(f"█{'═' * 58}█")
     print(f"█  Device      : {device}")
     print(f"█  Models      : {', '.join(args.models)}")
     print(f"█  Seq length  : {args.seq_len} (was 30)")
-    print(f"█  Features    : {'augmented (75d)' if args.augment_features else 'original (64d)'}")
+    print(f"█  Features    : filterbank ({feature_dim}d) {'+ augmented' if args.augment_features else ''}")
     print(f"█  Seizure aug : {args.augment_seizure}")
     print(f"█  Anomaly     : {args.anomaly_method}")
     print(f"█  CNN mode    : {args.cnn_mode}")
@@ -83,15 +86,13 @@ def main():
     logger.info(f"Data loaded in {time.time() - t0:.1f}s")
 
     # ── Feature Augmentation ────────────────────────────────────
-    feature_dim = 64
     augmentor = None
     if args.augment_features:
         from .feature_augmentor import FeatureAugmentor
         augmentor = FeatureAugmentor()
         # We need to fit on training data only, so split first with raw features
         # then augment each split
-        logger.info("Feature augmentation enabled (64 → 75 dim)")
-        feature_dim = 75
+        logger.info("Feature augmentation enabled")
 
     # Split data
     splits = split_data(features, labels, file_boundaries=boundaries, random_state=args.seed)
@@ -105,7 +106,8 @@ def main():
         splits["val"] = (augmentor.transform(val_f), val_l)
         test_f, test_l = splits["test"]
         splits["test"] = (augmentor.transform(test_f), test_l)
-        logger.info(f"Features augmented: train={splits['train'][0].shape}")
+        feature_dim = augmentor.output_dim  # e.g., 552 + 11 = 563
+        logger.info(f"Features augmented: train={splits['train'][0].shape}, feature_dim={feature_dim}")
 
     all_results = {}
     trained_models = {}

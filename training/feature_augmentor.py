@@ -1,17 +1,15 @@
 """
 Feature Augmentor: Inject spectral-like and statistical features
-into the SNN spike-rate feature vectors.
+into the spike-rate / filterbank feature vectors.
 
-Since raw EEG is not available at training time (only 64-dim SNN
-spike-rate vectors from .npz files), we derive additional biomarkers
-from the spike-rate vectors themselves:
+Derives additional biomarkers from the feature vectors:
 
-    - Band-like groupings (5 groups of ~13 neurons each)
+    - Band-like groupings (5 equal groups across the feature dim)
     - Statistical moments (mean, variance, skewness, kurtosis)
     - Line-length (sum of absolute first differences)
     - Hjorth parameters (activity, mobility, complexity)
 
-This increases the feature dimension from 64 → 75 (64 + 11 derived).
+This increases the feature dimension by 11 (e.g., 552 → 563).
 """
 
 import numpy as np
@@ -23,8 +21,9 @@ logger = logging.getLogger(__name__)
 
 class FeatureAugmentor:
     """
-    Augments 64-dim SNN spike-rate features with 11 derived biomarkers.
+    Augments feature vectors with 11 derived biomarkers.
 
+    Adapts automatically to any input dimension (64, 552, etc.).
     Must be fit on training data before transforming any data.
     The z-score normalization is fitted on training data only.
 
@@ -32,28 +31,28 @@ class FeatureAugmentor:
 
         aug = FeatureAugmentor()
         aug.fit(X_train)           # fit normalization on training set
-        X_train_aug = aug.transform(X_train)  # (N, 75)
+        X_train_aug = aug.transform(X_train)  # (N, input_dim + 11)
         X_val_aug   = aug.transform(X_val)    # uses training stats
     """
 
-    # Approximate "band" groupings over the 64 SNN neurons
-    # (analogous to δ, θ, α, β, γ frequency bands)
-    BAND_SLICES = [
-        slice(0, 13),    # "delta-like" (neurons 0–12)
-        slice(13, 26),   # "theta-like" (neurons 13–25)
-        slice(26, 39),   # "alpha-like" (neurons 26–38)
-        slice(39, 52),   # "beta-like"  (neurons 39–51)
-        slice(52, 64),   # "gamma-like" (neurons 52–63)
-    ]
+    N_DERIVED = 11  # number of derived features
 
     def __init__(self):
         self.fitted = False
         self.mean_ = None
         self.std_ = None
+        self.input_dim_ = None
+        self.band_slices_ = None
+
+    def _compute_band_slices(self, dim: int):
+        """Split the feature dimension into 5 approximately-equal groups."""
+        n_bands = 5
+        boundaries = np.linspace(0, dim, n_bands + 1, dtype=int)
+        return [slice(boundaries[i], boundaries[i + 1]) for i in range(n_bands)]
 
     def _extract_derived(self, X: np.ndarray) -> np.ndarray:
         """
-        Extract 11 derived features from each row of X (shape N×64).
+        Extract 11 derived features from each row of X (shape N × D).
 
         Features (per sample):
             [0-4]  Band-energy proxies (sum-of-squares in each of 5 groups)
@@ -67,14 +66,14 @@ class FeatureAugmentor:
         Returns shape (N, 11).
         """
         N = X.shape[0]
-        derived = np.empty((N, 11), dtype=np.float32)
+        derived = np.empty((N, self.N_DERIVED), dtype=np.float32)
 
-        for i, sl in enumerate(self.BAND_SLICES):
+        for i, sl in enumerate(self.band_slices_):
             band = X[:, sl]
             derived[:, i] = np.sum(band ** 2, axis=1)  # band energy
 
         # Line-length
-        diffs = np.diff(X, axis=1)  # (N, 63)
+        diffs = np.diff(X, axis=1)  # (N, D-1)
         derived[:, 5] = np.sum(np.abs(diffs), axis=1)
 
         # Hjorth Activity = variance of signal
@@ -88,7 +87,7 @@ class FeatureAugmentor:
         derived[:, 7] = mobility
 
         # Hjorth Complexity = mobility(first_diff) / mobility(signal)
-        diff2 = np.diff(diffs, axis=1)  # (N, 62)
+        diff2 = np.diff(diffs, axis=1)  # (N, D-2)
         diff2_std = np.std(diff2, axis=1) + 1e-10
         mobility_diff = diff2_std / diff_std
         complexity = mobility_diff / (mobility + 1e-10)
@@ -113,29 +112,33 @@ class FeatureAugmentor:
 
         Parameters
         ----------
-        X_train : np.ndarray, shape (N, 64)
+        X_train : np.ndarray, shape (N, D)  — any feature dimension D
         """
+        self.input_dim_ = X_train.shape[1]
+        self.band_slices_ = self._compute_band_slices(self.input_dim_)
+
         derived = self._extract_derived(X_train)
         self.mean_ = derived.mean(axis=0)
         self.std_ = derived.std(axis=0) + 1e-8
         self.fitted = True
         logger.info(
             f"FeatureAugmentor fitted: {X_train.shape[0]} samples, "
-            f"derived dim=11, total output dim=75"
+            f"input dim={self.input_dim_}, derived dim={self.N_DERIVED}, "
+            f"total output dim={self.output_dim}"
         )
         return self
 
     def transform(self, X: np.ndarray) -> np.ndarray:
         """
-        Transform features: concatenate 64 original + 11 z-scored derived.
+        Transform features: concatenate D original + 11 z-scored derived.
 
         Parameters
         ----------
-        X : np.ndarray, shape (N, 64)
+        X : np.ndarray, shape (N, D)
 
         Returns
         -------
-        np.ndarray, shape (N, 75)
+        np.ndarray, shape (N, D + 11)
         """
         if not self.fitted:
             raise RuntimeError("FeatureAugmentor must be fit() before transform()")
@@ -154,4 +157,7 @@ class FeatureAugmentor:
     @property
     def output_dim(self) -> int:
         """Total output feature dimension."""
-        return 75  # 64 original + 11 derived
+        if self.input_dim_ is None:
+            return 0
+        return self.input_dim_ + self.N_DERIVED
+

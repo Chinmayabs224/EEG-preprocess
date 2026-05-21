@@ -23,6 +23,80 @@ logger = logging.getLogger(__name__)
 
 
 # ═════════════════════════════════════════════════════════════════
+# Focal Loss for class imbalance
+# ═════════════════════════════════════════════════════════════════
+
+class FocalLoss(nn.Module):
+    """
+    Focal Loss (Lin et al., 2017) for extreme class imbalance.
+
+    Down-weights easy negatives so the model focuses on hard seizure examples.
+    With γ=2.0 and α=0.75, a well-classified normal sample (p=0.95) gets
+    a loss factor of 0.25 × (0.05)² = 0.000625, while a misclassified seizure
+    gets ~0.75 × 1.0 = full weight.
+
+    Parameters
+    ----------
+    alpha : float
+        Weight for the positive (seizure) class. (1 - alpha) for negative.
+    gamma : float
+        Focusing parameter. Higher = more focus on hard examples.
+    """
+
+    def __init__(self, alpha: float = 0.75, gamma: float = 2.0):
+        super().__init__()
+        self.alpha = alpha
+        self.gamma = gamma
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        """
+        Parameters
+        ----------
+        logits : (B, 2) raw model output
+        targets : (B,) integer labels {0, 1}
+        """
+        ce_loss = nn.functional.cross_entropy(logits, targets, reduction="none")
+        pt = torch.exp(-ce_loss)  # probability of correct class
+
+        # Per-sample alpha: α for seizure (1), (1-α) for normal (0)
+        alpha_t = torch.where(targets == 1, self.alpha, 1.0 - self.alpha)
+
+        focal_loss = alpha_t * (1 - pt) ** self.gamma * ce_loss
+        return focal_loss.mean()
+
+
+def find_best_threshold(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    metric: str = "f1",
+) -> float:
+    """
+    Grid-search the best probability threshold for seizure detection.
+
+    Parameters
+    ----------
+    y_true : ground truth labels
+    y_prob : predicted probabilities for class 1
+    metric : optimization target ('f1' or 'recall')
+
+    Returns
+    -------
+    float : best threshold value
+    """
+    best_thresh, best_score = 0.5, 0.0
+    for t in np.arange(0.05, 0.95, 0.02):
+        preds = (y_prob >= t).astype(int)
+        if metric == "f1":
+            score = f1_score(y_true, preds, zero_division=0)
+        else:  # recall
+            score = recall_score(y_true, preds, zero_division=0)
+        if score > best_score:
+            best_score = score
+            best_thresh = t
+    return float(best_thresh)
+
+
+# ═════════════════════════════════════════════════════════════════
 # Metrics
 # ═════════════════════════════════════════════════════════════════
 
