@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeuroGuard — EEG Seizure Detection System</title>
+    <meta name="description" content="AI-powered EEG seizure detection using ensemble deep learning models (LSTM, CNN, Transformer)">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- ══════════ SIDEBAR ══════════ -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">
+                <svg viewBox="0 0 32 32" fill="none"><path d="M4 16c2-6 4-12 8-12s4 8 6 8 2-6 4-6 3 4 6 10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.5" opacity=".3"/></svg>
+            </div>
+            <div>
+                <h1 class="brand-name">NeuroGuard</h1>
+                <span class="brand-sub">Seizure Detection AI</span>
+            </div>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="#dashboard" class="nav-link active" data-section="dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                Dashboard
+            </a>
+            <a href="#monitor" class="nav-link" data-section="monitor">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                EEG Monitor
+            </a>
+            <a href="#models" class="nav-link" data-section="models">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                Models
+            </a>
+            <a href="#upload" class="nav-link" data-section="upload">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Upload &amp; Analyze
+            </a>
+            <a href="#history" class="nav-link" data-section="history">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Training History
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="system-status">
+                <span class="status-dot pulse"></span>
+                <span>System Active</span>
+            </div>
+            <div class="version-info">v2.0 · CHB-MIT Dataset</div>
+        </div>
+    </aside>
+
+    <!-- ══════════ MAIN CONTENT ══════════ -->
+    <main class="main-content">
+        <!-- HEADER -->
+        <header class="top-bar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div class="top-bar-info">
+                <h2 id="pageTitle">Dashboard</h2>
+                <span class="top-bar-date" id="currentDate"></span>
+            </div>
+            <div class="top-bar-actions">
+                <div class="alert-badge" id="alertBadge" title="Seizure alerts">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+                    <span class="badge-count">0</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- ══════════ SECTION: DASHBOARD ══════════ -->
+        <section class="content-section active" id="sec-dashboard">
+            <div class="metrics-grid">
+                <div class="metric-card" id="card-f1">
+                    <div class="metric-icon" style="--accent: #00d4ff">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    </div>
+                    <div class="metric-info">
+                        <span class="metric-label">F1 Score</span>
+                        <span class="metric-value" id="val-f1">—</span>
+                    </div>
+                    <div class="metric-bar"><div class="metric-fill" id="fill-f1"></div></div>
+                </div>
+                <div class="metric-card" id="card-auc">
+                    <div class="metric-icon" style="--accent: #7c3aed">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+                    </div>
+                    <div class="metric-info">
+                        <span class="metric-label">AUC-ROC</span>
+                        <span class="metric-value" id="val-auc">—</span>
+                    </div>
+                    <div class="metric-bar"><div class="metric-fill" id="fill-auc" style="--accent: #7c3aed"></div></div>
+                </div>
+                <div class="metric-card" id="card-recall">
+                    <div class="metric-icon" style="--accent: #10b981">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </div>
+                    <div class="metric-info">
+                        <span class="metric-label">Sensitivity</span>
+                        <span class="metric-value" id="val-recall">—</span>
+                    </div>
+                    <div class="metric-bar"><div class="metric-fill" id="fill-recall" style="--accent: #10b981"></div></div>
+                </div>
+                <div class="metric-card" id="card-spec">
+                    <div class="metric-icon" style="--accent: #f59e0b">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </div>
+                    <div class="metric-info">
+                        <span class="metric-label">Specificity</span>
+                        <span class="metric-value" id="val-spec">—</span>
+                    </div>
+                    <div class="metric-bar"><div class="metric-fill" id="fill-spec" style="--accent: #f59e0b"></div></div>
+                </div>
+            </div>
+
+            <div class="charts-row">
+                <div class="chart-card wide">
+                    <h3 class="card-title">Model Performance Comparison</h3>
+                    <canvas id="chartComparison"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h3 class="card-title">Class Distribution</h3>
+                    <canvas id="chartDistribution"></canvas>
+                </div>
+            </div>
+
+            <div class="info-row">
+                <div class="info-card">
+                    <h3 class="card-title">Pipeline Architecture</h3>
+                    <div class="pipeline-flow">
+                        <div class="pipe-step"><span class="pipe-num">1</span><span>EDF Input</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step"><span class="pipe-num">2</span><span>SNN Spike Encoding</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step"><span class="pipe-num">3</span><span>Filterbank Features</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step active"><span class="pipe-num">4</span><span>Ensemble Models</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step"><span class="pipe-num">5</span><span>Seizure Prediction</span></div>
+                    </div>
+                </div>
+                <div class="info-card">
+                    <h3 class="card-title">Dataset Summary</h3>
+                    <div class="stats-list">
+                        <div class="stat-row"><span>Total Subjects</span><strong>24</strong></div>
+                        <div class="stat-row"><span>Total Files</span><strong>686</strong></div>
+                        <div class="stat-row"><span>Total Windows</span><strong>1,767,893</strong></div>
+                        <div class="stat-row"><span>Seizure Windows</span><strong>5,704</strong></div>
+                        <div class="stat-row"><span>Seizure Prevalence</span><strong>0.32%</strong></div>
+                        <div class="stat-row"><span>Feature Dimension</span><strong>563</strong></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ══════════ SECTION: EEG MONITOR ══════════ -->
+        <section class="content-section" id="sec-monitor">
+            <div class="monitor-header">
+                <h3>Real-Time EEG Signal Monitor</h3>
+                <div class="monitor-controls">
+                    <button class="btn btn-sm" id="btnStartMonitor">▶ Start</button>
+                    <button class="btn btn-sm btn-outline" id="btnStopMonitor">■ Stop</button>
+                    <select id="selSpeed" class="select-sm">
+                        <option value="1">1× Speed</option>
+                        <option value="2" selected>2× Speed</option>
+                        <option value="4">4× Speed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="eeg-container">
+                <div class="channel-labels" id="channelLabels"></div>
+                <canvas id="eegCanvas"></canvas>
+                <div class="seizure-overlay hidden" id="seizureOverlay">
+                    <div class="seizure-alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <span>SEIZURE DETECTED</span>
+                    </div>
+                </div>
+            </div>
+            <div class="monitor-info">
+                <div class="monitor-stat"><span>Channels</span><strong id="monChannels">19</strong></div>
+                <div class="monitor-stat"><span>Sample Rate</span><strong>256 Hz</strong></div>
+                <div class="monitor-stat"><span>Window</span><strong>10s</strong></div>
+                <div class="monitor-stat"><span>Status</span><strong id="monStatus" class="text-green">Normal</strong></div>
+                <div class="monitor-stat"><span>Confidence</span><strong id="monConfidence">—</strong></div>
+            </div>
+        </section>
+
+        <!-- ══════════ SECTION: MODELS ══════════ -->
+        <section class="content-section" id="sec-models">
+            <div class="models-grid">
+                <div class="model-card" data-model="lstm">
+                    <div class="model-header">
+                        <div class="model-badge lstm">LSTM</div>
+                        <span class="model-status trained">Trained</span>
+                    </div>
+                    <h3>BiLSTM + Attention</h3>
+                    <p class="model-desc">Bidirectional LSTM with attention mechanism for temporal seizure pattern recognition.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="lstm-f1">—</strong></div>
+                        <div><span>AUC</span><strong id="lstm-auc">—</strong></div>
+                        <div><span>Recall</span><strong id="lstm-recall">—</strong></div>
+                        <div><span>Threshold</span><strong id="lstm-thresh">—</strong></div>
+                    </div>
+                    <div class="model-arch">Input → BiLSTM(128×2) → Attention → FC(64) → FC(2)</div>
+                </div>
+                <div class="model-card" data-model="cnn">
+                    <div class="model-header">
+                        <div class="model-badge cnn">CNN</div>
+                        <span class="model-status trained">Trained</span>
+                    </div>
+                    <h3>Spatial 2D CNN</h3>
+                    <p class="model-desc">Reshapes features into 8×8 grid approximating electrode layout with 2D convolutions.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="cnn-f1">—</strong></div>
+                        <div><span>AUC</span><strong id="cnn-auc">—</strong></div>
+                        <div><span>Recall</span><strong id="cnn-recall">—</strong></div>
+                        <div><span>Threshold</span><strong id="cnn-thresh">—</strong></div>
+                    </div>
+                    <div class="model-arch">Input(8×8) → Conv2D(32→64→128→256) → Pool → FC(2)</div>
+                </div>
+                <div class="model-card" data-model="transformer">
+                    <div class="model-header">
+                        <div class="model-badge transformer">TF</div>
+                        <span class="model-status trained">Trained</span>
+                    </div>
+                    <h3>Transformer Encoder</h3>
+                    <p class="model-desc">Multi-head self-attention captures long-range temporal dependencies with CLS token.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="tf-f1">—</strong></div>
+                        <div><span>AUC</span><strong id="tf-auc">—</strong></div>
+                        <div><span>Recall</span><strong id="tf-recall">—</strong></div>
+                        <div><span>Threshold</span><strong id="tf-thresh">—</strong></div>
+                    </div>
+                    <div class="model-arch">Input → PosEnc → Encoder(4L, 4H) → CLS → FC(2)</div>
+                </div>
+                <div class="model-card ensemble" data-model="ensemble">
+                    <div class="model-header">
+                        <div class="model-badge ensemble">ENS</div>
+                        <span class="model-status trained">Active</span>
+                    </div>
+                    <h3>Ensemble + Temporal Smoothing</h3>
+                    <p class="model-desc">Weighted combination of all models with median filtering and persistence-based post-processing.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="ens-f1">—</strong></div>
+                        <div><span>AUC</span><strong id="ens-auc">—</strong></div>
+                        <div><span>Recall</span><strong id="ens-recall">—</strong></div>
+                        <div><span>Precision</span><strong id="ens-prec">—</strong></div>
+                    </div>
+                    <div class="model-arch">LSTM(0.35) + CNN(0.20) + Transformer(0.30) + SVDD(0.15)</div>
+                </div>
+            </div>
+            <div class="charts-row">
+                <div class="chart-card wide">
+                    <h3 class="card-title">ROC Curves</h3>
+                    <canvas id="chartROC"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h3 class="card-title">Confusion Matrix — Ensemble</h3>
+                    <div class="confusion-matrix" id="confMatrix">
+                        <div class="cm-corner"></div><div class="cm-head">Pred Normal</div><div class="cm-head">Pred Seizure</div>
+                        <div class="cm-head side">True Normal</div><div class="cm-cell tn" id="cm-tn">—</div><div class="cm-cell fp" id="cm-fp">—</div>
+                        <div class="cm-head side">True Seizure</div><div class="cm-cell fn" id="cm-fn">—</div><div class="cm-cell tp" id="cm-tp">—</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ══════════ SECTION: UPLOAD ══════════ -->
+        <section class="content-section" id="sec-upload">
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="48" height="48" rx="8"/><path d="M32 20v24M22 30l10-10 10 10" stroke-width="3" stroke-linecap="round"/></svg>
+                </div>
+                <h3>Upload EEG Recording</h3>
+                <p>Drag &amp; drop an <strong>.edf</strong> file or click to browse</p>
+                <p class="upload-hint">Supports European Data Format (EDF/EDF+)</p>
+                <input type="file" id="fileInput" accept=".edf,.edf+" hidden>
+                <button class="btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
+            </div>
+            <div class="analysis-result hidden" id="analysisResult">
+                <div class="result-header">
+                    <h3>Analysis Results</h3>
+                    <span class="result-file" id="resultFilename"></span>
+                </div>
+                <div class="result-verdict" id="resultVerdict">
+                    <div class="verdict-icon"></div>
+                    <div class="verdict-text"></div>
+                </div>
+                <div class="result-details" id="resultDetails"></div>
+                <div class="result-timeline" id="resultTimeline">
+                    <h4>Seizure Timeline</h4>
+                    <div class="timeline-bar" id="timelineBar"></div>
+                    <div class="timeline-labels"><span>0:00</span><span id="timelineEnd">—</span></div>
+                </div>
+                <button class="btn btn-outline" onclick="resetUpload()">Analyze Another File</button>
+            </div>
+        </section>
+
+        <!-- ══════════ SECTION: TRAINING HISTORY ══════════ -->
+        <section class="content-section" id="sec-history">
+            <div class="charts-row">
+                <div class="chart-card wide">
+                    <h3 class="card-title">Training Loss</h3>
+                    <canvas id="chartLoss"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h3 class="card-title">Validation F1 Progression</h3>
+                    <canvas id="chartF1"></canvas>
+                </div>
+            </div>
+            <div class="training-config">
+                <h3 class="card-title">Training Configuration</h3>
+                <div class="config-grid">
+                    <div class="config-item"><span>Optimizer</span><strong>AdamW</strong></div>
+                    <div class="config-item"><span>Learning Rate</span><strong>1e-3 → 1e-6</strong></div>
+                    <div class="config-item"><span>Scheduler</span><strong>ReduceLROnPlateau</strong></div>
+                    <div class="config-item"><span>Loss Function</span><strong>Focal Loss (α=0.75, γ=2.0)</strong></div>
+                    <div class="config-item"><span>Sequence Length</span><strong>30 windows</strong></div>
+                    <div class="config-item"><span>Batch Size</span><strong>64</strong></div>
+                    <div class="config-item"><span>Early Stopping</span><strong>Patience=20</strong></div>
+                    <div class="config-item"><span>Weight Decay</span><strong>1e-4</strong></div>
+                    <div class="config-item"><span>Gradient Clipping</span><strong>1.0</strong></div>
+                    <div class="config-item"><span>Feature Augmentation</span><strong>11 derived biomarkers</strong></div>
+                    <div class="config-item"><span>Normalization</span><strong>Subject-wise z-score</strong></div>
+                    <div class="config-item"><span>Split Strategy</span><strong>Subject-wise (16/3/5)</strong></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

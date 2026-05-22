@@ -197,7 +197,7 @@ def main():
         from .utils import get_class_weights, plot_training_history, plot_confusion_matrix, print_metrics, save_model_and_metrics
 
         seq_loaders = get_dataloaders(splits, seq_len=args.seq_len, batch_size=args.batch_size,
-                                      mode="classification", use_weighted_sampler=False,
+                                      mode="classification", use_weighted_sampler=True,
                                       augment_seizure=args.augment_seizure)
 
         _, train_labs = splits["train"]
@@ -287,7 +287,7 @@ def main():
         from .utils import get_class_weights, plot_training_history, plot_confusion_matrix, print_metrics, save_model_and_metrics
 
         seq_loaders = get_dataloaders(splits, seq_len=args.seq_len, batch_size=args.batch_size,
-                                      mode="classification", use_weighted_sampler=False,
+                                      mode="classification", use_weighted_sampler=True,
                                       augment_seizure=args.augment_seizure)
 
         _, train_labs = splits["train"]

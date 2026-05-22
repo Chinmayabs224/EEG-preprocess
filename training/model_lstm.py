@@ -148,18 +148,20 @@ def train_lstm(
     
     Returns training history dict.
     """
-    from .utils import EarlyStopping, compute_metrics, FocalLoss
+    from .utils import EarlyStopping, compute_metrics, FocalLoss, find_best_threshold
 
     model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode="min", patience=7, factor=0.5, min_lr=1e-6,
+        optimizer, mode="max", patience=7, factor=0.5, min_lr=1e-6,
     )
     criterion = FocalLoss(alpha=0.75, gamma=2.0)
 
     os.makedirs(save_dir, exist_ok=True)
+    # Monitor val F1 (not val loss): with 0.3% seizure prevalence, val loss
+    # can decrease while F1 stays 0 (model learns all-normal prediction).
     early_stop = EarlyStopping(
-        patience=20, mode="min",
+        patience=15, mode="max",
         save_path=os.path.join(save_dir, "lstm_best.pt"),
     )
 
@@ -218,15 +220,24 @@ def train_lstm(
                 n_val += x_batch.size(0)
 
                 probs = F.softmax(logits, dim=1)[:, 1].cpu().numpy()
-                preds = logits.argmax(dim=1).cpu().numpy()
-                val_preds.extend(preds)
+                val_preds.extend(logits.argmax(dim=1).cpu().numpy())
                 val_true.extend(y_batch.cpu().numpy())
                 val_probs.extend(probs)
 
         val_loss /= max(n_val, 1)
-        val_metrics = compute_metrics(
-            np.array(val_true), np.array(val_preds), np.array(val_probs)
-        )
+        val_true_arr = np.array(val_true)
+        val_probs_arr = np.array(val_probs)
+
+        # Use threshold-tuned F1 on val (not argmax at 0.5)
+        # This is the key fix: with 0.74% prevalence, default threshold=0.5
+        # never fires. Find the threshold that maximises val F1.
+        if len(np.unique(val_true_arr)) > 1:
+            best_val_thresh = find_best_threshold(val_true_arr, val_probs_arr, metric="f1")
+        else:
+            best_val_thresh = 0.5
+        val_preds_tuned = (val_probs_arr >= best_val_thresh).astype(int)
+        val_metrics = compute_metrics(val_true_arr, val_preds_tuned, val_probs_arr)
+        val_metrics["threshold"] = best_val_thresh
 
         history["train_loss"].append(train_loss)
         history["val_loss"].append(val_loss)
@@ -234,18 +245,22 @@ def train_lstm(
         history["val_f1"].append(val_metrics["f1"])
         history["val_auc"].append(val_metrics.get("auc_roc", 0))
 
-        scheduler.step(val_loss)
+        # Step scheduler on val F1 (maximize), not val loss
+        scheduler.step(val_metrics["f1"])
 
+        n_val_seizure = int(val_true_arr.sum())
         print(
             f"Epoch {epoch:03d}/{epochs} │ "
             f"loss={train_loss:.4f}/{val_loss:.4f} │ "
             f"F1={train_metrics['f1']:.3f}/{val_metrics['f1']:.3f} │ "
-            f"AUC={val_metrics.get('auc_roc', 0):.3f}",
+            f"AUC={val_metrics.get('auc_roc', 0):.3f} │ "
+            f"val_thr={best_val_thresh:.2f} │ val_seiz={n_val_seizure}",
             flush=True
         )
 
-        if early_stop(val_loss, model):
-            print(f"  ⏹ Early stopping at epoch {epoch}")
+        # Early stop on val F1 (maximize)
+        if early_stop(val_metrics["f1"], model):
+            print(f"  ⏹ Early stopping at epoch {epoch} (best val F1={early_stop.best_score:.4f})")
             break
 
     # Reload best
