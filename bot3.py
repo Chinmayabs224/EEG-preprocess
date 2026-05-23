@@ -51,9 +51,59 @@ def download_s3_folder(bucket_name, s3_folder, local_dir):
             print(f"Downloading: {key} -> {local_file_path}")
             s3.download_file(bucket_name, key, local_file_path)
 
-# Usage
-download_s3_folder(
-    bucket_name='eegpreprocess', 
-    s3_folder='plots/', 
-    local_dir='./plots'
-)
+# ── Shared S3 client factory ──────────────────────────────────────
+def _get_s3():
+    import os
+    ACCESS_KEY = os.environ.get("AWS_ACCESS_KEY_ID", "")
+    SECRET_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
+    if not ACCESS_KEY or not SECRET_KEY:
+        raise EnvironmentError(
+            "Set AWS credentials as environment variables:\n"
+            "  $env:AWS_ACCESS_KEY_ID='AKIA...'\n"
+            "  $env:AWS_SECRET_ACCESS_KEY='your-secret'"
+        )
+    session = boto3.Session(
+        aws_access_key_id=ACCESS_KEY,
+        aws_secret_access_key=SECRET_KEY,
+        region_name='ap-south-1'
+    )
+    return session.client('s3'), 'eeg-preprocess-storage'
+
+def _download_prefix(s3, bucket, s3_prefix, local_dir):
+    paginator = s3.get_paginator('list_objects_v2')
+    os.makedirs(local_dir, exist_ok=True)
+    downloaded = 0
+    for page in paginator.paginate(Bucket=bucket, Prefix=s3_prefix):
+        if 'Contents' not in page:
+            print(f"  No files found at s3://{bucket}/{s3_prefix}")
+            return 0
+        for obj in page['Contents']:
+            key = obj['Key']
+            if key.endswith('/'): continue
+            filename   = os.path.basename(key)
+            local_path = os.path.join(local_dir, filename)
+            print(f"  Downloading: {filename} → {local_path}")
+            s3.download_file(bucket, key, local_path)
+            downloaded += 1
+    return downloaded
+
+# ── Download original 8 report graphs ────────────────────────────
+def download_report_graphs(local_dir="./report_graphs"):
+    """Downloads s3://eeg-preprocess-storage/report_graphs/ → local_dir"""
+    s3, bucket = _get_s3()
+    n = _download_prefix(s3, bucket, 'report_graphs/', local_dir)
+    print(f"\n✓ Downloaded {n} plot(s) to: {os.path.abspath(local_dir)}/")
+
+# ── Download 3 enhanced panel-ready graphs ────────────────────────
+def download_enhanced_graphs(local_dir="./enhanced_report_graphs"):
+    """Downloads s3://eeg-preprocess-storage/enhanced_report_graphs/ → local_dir"""
+    s3, bucket = _get_s3()
+    n = _download_prefix(s3, bucket, 'enhanced_report_graphs/', local_dir)
+    print(f"\n✓ Downloaded {n} enhanced plot(s) to: {os.path.abspath(local_dir)}/")
+
+# ── Usage ─────────────────────────────────────────────────────────
+print("=== Downloading original report graphs ===")
+download_report_graphs(local_dir="./report_graphs")
+
+print("\n=== Downloading enhanced panel-ready graphs ===")
+download_enhanced_graphs(local_dir="./enhanced_report_graphs")
