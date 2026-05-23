@@ -49,7 +49,7 @@ plt.rcParams.update({
     "figure.facecolor" : "white",
 })
 
-GRAPHS_DIR = Path("./report_graphs"); GRAPHS_DIR.mkdir(exist_ok=True)
+GRAPHS_DIR = Path("./enhanced_report_graphs"); GRAPHS_DIR.mkdir(exist_ok=True)
 MODELS_DIR = Path("./models")
 SPIKES_DIR = Path("./output/spikes")
 N_TRAIN_SUBJ = 16
