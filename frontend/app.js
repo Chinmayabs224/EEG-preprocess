@@ -434,9 +434,14 @@ function _onFileInputChange(e) {
 }
 
 const IMAGE_EXTS = ['.png','.jpg','.jpeg','.bmp','.webp','.tiff'];
+const DATA_EXTS  = ['.npz','.edf'];
 function isImageFile(name) {
     const ext = name.toLowerCase().slice(name.lastIndexOf('.'));
     return IMAGE_EXTS.includes(ext);
+}
+function isDataFile(name) {
+    const ext = name.toLowerCase().slice(name.lastIndexOf('.'));
+    return DATA_EXTS.includes(ext);
 }
 
 function handleUpload(file) {
@@ -639,9 +644,9 @@ window.resetUpload = function () {
             <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="48" height="48" rx="8"/><path d="M32 20v24M22 30l10-10 10 10" stroke-width="3" stroke-linecap="round"/></svg>
         </div>
         <h3>Upload EEG Recording</h3>
-        <p>Drag &amp; drop an <strong>EEG image</strong> or <strong>.npz</strong> file</p>
-        <p class="upload-hint">Supports EEG screenshots (PNG/JPG) and preprocessed data (.npz)</p>
-        <input type="file" id="fileInput" accept=".npz,.png,.jpg,.jpeg,.bmp,.webp" hidden>
+        <p>Drag &amp; drop an <strong>EEG image</strong>, <strong>.edf</strong>, or <strong>.npz</strong> file</p>
+        <p class="upload-hint">Supports EEG screenshots (PNG/JPG), EDF recordings, and preprocessed data (.npz)</p>
+        <input type="file" id="fileInput" accept=".npz,.edf,.png,.jpg,.jpeg,.bmp,.webp" hidden>
         <button class="btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
     `;
     // Re-bind the change listener on the newly created input

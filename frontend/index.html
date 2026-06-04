@@ -142,16 +142,30 @@
                         <div class="pipe-arrow">→</div>
                         <div class="pipe-step"><span class="pipe-num">5</span><span>Seizure Prediction</span></div>
                     </div>
+                    <div style="margin-top:.75rem;padding-top:.75rem;border-top:1px solid rgba(255,255,255,.06)">
+                        <span style="font-size:.7rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Image Analysis Pipeline</span>
+                    </div>
+                    <div class="pipeline-flow" style="margin-top:.5rem">
+                        <div class="pipe-step"><span class="pipe-num">1</span><span>EEG Image</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step"><span class="pipe-num">2</span><span>OpenCV Extraction</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step"><span class="pipe-num">3</span><span>Waveform Tracing</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step active"><span class="pipe-num">4</span><span>Adaptive Scoring</span></div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step"><span class="pipe-num">5</span><span>Seizure Detection</span></div>
+                    </div>
                 </div>
                 <div class="info-card">
                     <h3 class="card-title">Dataset Summary</h3>
                     <div class="stats-list">
                         <div class="stat-row"><span>Total Subjects</span><strong>24</strong></div>
-                        <div class="stat-row"><span>Total Files</span><strong>686</strong></div>
-                        <div class="stat-row"><span>Total Windows</span><strong>1,767,893</strong></div>
-                        <div class="stat-row"><span>Seizure Windows</span><strong>5,704</strong></div>
-                        <div class="stat-row"><span>Seizure Prevalence</span><strong>0.32%</strong></div>
-                        <div class="stat-row"><span>Feature Dimension</span><strong>563</strong></div>
+                        <div class="stat-row"><span>Train / Val</span><strong>16 / 8</strong></div>
+                        <div class="stat-row"><span>Total Windows</span><strong>693,519</strong></div>
+                        <div class="stat-row"><span>Seizure Windows</span><strong>4,641</strong></div>
+                        <div class="stat-row"><span>Seizure Prevalence</span><strong>0.67%</strong></div>
+                        <div class="stat-row"><span>Feature Dimension</span><strong>552 → 563</strong></div>
                     </div>
                 </div>
             </div>
@@ -193,65 +207,80 @@
         <!-- ══════════ SECTION: MODELS ══════════ -->
         <section class="content-section" id="sec-models">
             <div class="models-grid">
+                <div class="model-card ensemble" data-model="rf">
+                    <div class="model-header">
+                        <div class="model-badge ensemble">RF</div>
+                        <span class="model-status trained">🥇 Best</span>
+                    </div>
+                    <h3>Random Forest + GBT</h3>
+                    <p class="model-desc">400-tree Random Forest with Gradient Boosted Trees ensemble. Best overall performer with balanced precision-recall.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="rf-f1">0.827</strong></div>
+                        <div><span>AUC</span><strong id="rf-auc">0.902</strong></div>
+                        <div><span>Recall</span><strong id="rf-recall">0.886</strong></div>
+                        <div><span>Threshold</span><strong id="rf-thresh">0.32</strong></div>
+                    </div>
+                    <div class="model-arch">563d → RF(400 trees) + GBT(300 trees) → Weighted Avg</div>
+                </div>
+                <div class="model-card" data-model="cnn">
+                    <div class="model-header">
+                        <div class="model-badge cnn">CNN</div>
+                        <span class="model-status trained">🥈 Trained</span>
+                    </div>
+                    <h3>Spatial 2D CNN</h3>
+                    <p class="model-desc">Reshapes 563-dim features into 24×24 spatial grid with 4-layer Conv2D + Focal Loss.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="cnn-f1">0.819</strong></div>
+                        <div><span>AUC</span><strong id="cnn-auc">0.892</strong></div>
+                        <div><span>Recall</span><strong id="cnn-recall">0.893</strong></div>
+                        <div><span>Threshold</span><strong id="cnn-thresh">0.17</strong></div>
+                    </div>
+                    <div class="model-arch">563d → 24×24 grid → Conv2D(32→64→128→256) → FC(2)</div>
+                </div>
+                <div class="model-card" data-model="transformer">
+                    <div class="model-header">
+                        <div class="model-badge transformer">TF</div>
+                        <span class="model-status trained">🥉 Trained</span>
+                    </div>
+                    <h3>Patch Transformer Encoder</h3>
+                    <p class="model-desc">ViT-style feature patching (19 patches × 30) with CLS token and 4-layer multi-head self-attention.</p>
+                    <div class="model-metrics">
+                        <div><span>F1</span><strong id="tf-f1">0.807</strong></div>
+                        <div><span>AUC</span><strong id="tf-auc">0.876</strong></div>
+                        <div><span>Recall</span><strong id="tf-recall">0.848</strong></div>
+                        <div><span>Threshold</span><strong id="tf-thresh">0.09</strong></div>
+                    </div>
+                    <div class="model-arch">563d → 19 patches(30d) → PosEmb → Encoder(4L,4H) → CLS → FC(2)</div>
+                </div>
                 <div class="model-card" data-model="lstm">
                     <div class="model-header">
                         <div class="model-badge lstm">LSTM</div>
                         <span class="model-status trained">Trained</span>
                     </div>
-                    <h3>BiLSTM + Attention</h3>
-                    <p class="model-desc">Bidirectional LSTM with attention mechanism for temporal seizure pattern recognition.</p>
+                    <h3>Patch BiLSTM + Attention</h3>
+                    <p class="model-desc">Feature patching (19 patches × 30) processed by Bidirectional LSTM with learned attention pooling.</p>
                     <div class="model-metrics">
-                        <div><span>F1</span><strong id="lstm-f1">—</strong></div>
-                        <div><span>AUC</span><strong id="lstm-auc">—</strong></div>
-                        <div><span>Recall</span><strong id="lstm-recall">—</strong></div>
-                        <div><span>Threshold</span><strong id="lstm-thresh">—</strong></div>
+                        <div><span>F1</span><strong id="lstm-f1">0.777</strong></div>
+                        <div><span>AUC</span><strong id="lstm-auc">0.866</strong></div>
+                        <div><span>Recall</span><strong id="lstm-recall">0.732</strong></div>
+                        <div><span>Threshold</span><strong id="lstm-thresh">0.02</strong></div>
                     </div>
-                    <div class="model-arch">Input → BiLSTM(128×2) → Attention → FC(64) → FC(2)</div>
+                    <div class="model-arch">563d → 19 patches(30d) → BiLSTM(128×2) → Attn → FC(2)</div>
                 </div>
-                <div class="model-card" data-model="cnn">
+                <div class="model-card" data-model="svdd">
                     <div class="model-header">
-                        <div class="model-badge cnn">CNN</div>
+                        <div class="model-badge svdd">AD</div>
                         <span class="model-status trained">Trained</span>
                     </div>
-                    <h3>Spatial 2D CNN</h3>
-                    <p class="model-desc">Reshapes features into 8×8 grid approximating electrode layout with 2D convolutions.</p>
+                    <h3>Deep SVDD + Isolation Forest</h3>
+                    <p class="model-desc">Anomaly detection: Deep SVDD learns normal-data hypersphere, combined with Isolation Forest outlier scores.</p>
                     <div class="model-metrics">
-                        <div><span>F1</span><strong id="cnn-f1">—</strong></div>
-                        <div><span>AUC</span><strong id="cnn-auc">—</strong></div>
-                        <div><span>Recall</span><strong id="cnn-recall">—</strong></div>
-                        <div><span>Threshold</span><strong id="cnn-thresh">—</strong></div>
+                        <div><span>F1</span><strong id="svdd-f1">0.761</strong></div>
+                        <div><span>AUC</span><strong id="svdd-auc">0.828</strong></div>
+                        <div><span>Recall</span><strong id="svdd-recall">0.817</strong></div>
+                        <div><span>Threshold</span><strong id="svdd-thresh">0.33</strong></div>
                     </div>
-                    <div class="model-arch">Input(8×8) → Conv2D(32→64→128→256) → Pool → FC(2)</div>
-                </div>
-                <div class="model-card" data-model="transformer">
-                    <div class="model-header">
-                        <div class="model-badge transformer">TF</div>
-                        <span class="model-status trained">Trained</span>
-                    </div>
-                    <h3>Transformer Encoder</h3>
-                    <p class="model-desc">Multi-head self-attention captures long-range temporal dependencies with CLS token.</p>
-                    <div class="model-metrics">
-                        <div><span>F1</span><strong id="tf-f1">—</strong></div>
-                        <div><span>AUC</span><strong id="tf-auc">—</strong></div>
-                        <div><span>Recall</span><strong id="tf-recall">—</strong></div>
-                        <div><span>Threshold</span><strong id="tf-thresh">—</strong></div>
-                    </div>
-                    <div class="model-arch">Input → PosEnc → Encoder(4L, 4H) → CLS → FC(2)</div>
-                </div>
-                <div class="model-card ensemble" data-model="ensemble">
-                    <div class="model-header">
-                        <div class="model-badge ensemble">ENS</div>
-                        <span class="model-status trained">Active</span>
-                    </div>
-                    <h3>Ensemble + Temporal Smoothing</h3>
-                    <p class="model-desc">Weighted combination of all models with median filtering and persistence-based post-processing.</p>
-                    <div class="model-metrics">
-                        <div><span>F1</span><strong id="ens-f1">—</strong></div>
-                        <div><span>AUC</span><strong id="ens-auc">—</strong></div>
-                        <div><span>Recall</span><strong id="ens-recall">—</strong></div>
-                        <div><span>Precision</span><strong id="ens-prec">—</strong></div>
-                    </div>
-                    <div class="model-arch">LSTM(0.35) + CNN(0.20) + Transformer(0.30) + SVDD(0.15)</div>
+                    <div class="model-arch">563d → SVDD(512→256→128→32) + IF(200 trees) → Weighted Score</div>
                 </div>
             </div>
             <div class="charts-row">
@@ -260,7 +289,7 @@
                     <canvas id="chartROC"></canvas>
                 </div>
                 <div class="chart-card">
-                    <h3 class="card-title">Confusion Matrix — Ensemble</h3>
+                    <h3 class="card-title">Confusion Matrix — RF+GBT</h3>
                     <div class="confusion-matrix" id="confMatrix">
                         <div class="cm-corner"></div><div class="cm-head">Pred Normal</div><div class="cm-head">Pred Seizure</div>
                         <div class="cm-head side">True Normal</div><div class="cm-cell tn" id="cm-tn">—</div><div class="cm-cell fp" id="cm-fp">—</div>
@@ -277,9 +306,9 @@
                     <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="48" height="48" rx="8"/><path d="M32 20v24M22 30l10-10 10 10" stroke-width="3" stroke-linecap="round"/></svg>
                 </div>
                 <h3>Upload EEG Recording</h3>
-                <p>Drag &amp; drop an <strong>.edf</strong> file or click to browse</p>
-                <p class="upload-hint">Supports European Data Format (EDF/EDF+)</p>
-                <input type="file" id="fileInput" accept=".edf,.edf+" hidden>
+                <p>Drag &amp; drop an <strong>EEG image</strong>, <strong>.edf</strong>, or <strong>.npz</strong> file</p>
+                <p class="upload-hint">Supports EEG screenshots (PNG/JPG), EDF recordings, and preprocessed data (.npz)</p>
+                <input type="file" id="fileInput" accept=".npz,.edf,.png,.jpg,.jpeg,.bmp,.webp" hidden>
                 <button class="btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
             </div>
             <div class="analysis-result hidden" id="analysisResult">
@@ -316,18 +345,18 @@
             <div class="training-config">
                 <h3 class="card-title">Training Configuration</h3>
                 <div class="config-grid">
-                    <div class="config-item"><span>Optimizer</span><strong>AdamW</strong></div>
-                    <div class="config-item"><span>Learning Rate</span><strong>1e-3 → 1e-6</strong></div>
-                    <div class="config-item"><span>Scheduler</span><strong>ReduceLROnPlateau</strong></div>
+                    <div class="config-item"><span>Optimizer</span><strong>AdamW (DL) / sklearn (RF)</strong></div>
+                    <div class="config-item"><span>Learning Rate</span><strong>3e-4 → 1e-6 (cosine)</strong></div>
                     <div class="config-item"><span>Loss Function</span><strong>Focal Loss (α=0.75, γ=2.0)</strong></div>
-                    <div class="config-item"><span>Sequence Length</span><strong>30 windows</strong></div>
-                    <div class="config-item"><span>Batch Size</span><strong>64</strong></div>
-                    <div class="config-item"><span>Early Stopping</span><strong>Patience=20</strong></div>
+                    <div class="config-item"><span>Balancing</span><strong>3:1 undersample + 3× seizure aug</strong></div>
+                    <div class="config-item"><span>Patch Size</span><strong>30 features (19 patches)</strong></div>
+                    <div class="config-item"><span>Batch Size</span><strong>256</strong></div>
+                    <div class="config-item"><span>Epochs</span><strong>80 (DL) / — (RF)</strong></div>
                     <div class="config-item"><span>Weight Decay</span><strong>1e-4</strong></div>
                     <div class="config-item"><span>Gradient Clipping</span><strong>1.0</strong></div>
-                    <div class="config-item"><span>Feature Augmentation</span><strong>11 derived biomarkers</strong></div>
+                    <div class="config-item"><span>Feature Augmentation</span><strong>552 → 563 (11 biomarkers)</strong></div>
                     <div class="config-item"><span>Normalization</span><strong>Subject-wise z-score</strong></div>
-                    <div class="config-item"><span>Split Strategy</span><strong>Subject-wise (16/3/5)</strong></div>
+                    <div class="config-item"><span>Split Strategy</span><strong>Subject-wise (16 train / 8 val)</strong></div>
                 </div>
             </div>
         </section>
