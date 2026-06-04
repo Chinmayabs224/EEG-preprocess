@@ -445,11 +445,73 @@ function isDataFile(name) {
 }
 
 function handleUpload(file) {
+    const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
     if (isImageFile(file.name)) {
         analyzeImage(file);
+    } else if (ext === '.edf') {
+        analyzeEDF(file);
     } else {
         simulateAnalysis(file);
     }
+}
+
+function analyzeEDF(file) {
+    const area = document.getElementById('uploadArea');
+
+    area.innerHTML = `
+        <div class="upload-icon" style="color:var(--primary)">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" style="animation:spin 1s linear infinite">
+                <circle cx="32" cy="32" r="24" stroke-dasharray="100" stroke-dashoffset="30"/></svg>
+        </div>
+        <h3 id="analyzeStatus">Uploading EDF recording…</h3>
+        <p id="analyzeProgress">Reading EDF signals & extracting features</p>`;
+    if (!document.getElementById('_spinStyle')) {
+        const s = document.createElement('style');
+        s.id = '_spinStyle';
+        s.textContent = '@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}';
+        document.head.appendChild(s);
+    }
+
+    const form = new FormData();
+    form.append('file', file);
+
+    fetch(`${API}/analyze-edf`, { method: 'POST', body: form })
+        .then(resp => {
+            if (!resp.ok) throw new Error('server error');
+            const reader = resp.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+
+            function pump() {
+                reader.read().then(({ done, value }) => {
+                    if (done) return;
+                    buf += decoder.decode(value, { stream: true });
+                    const lines = buf.split('\n\n');
+                    buf = lines.pop();
+                    lines.forEach(chunk => {
+                        const line = chunk.replace(/^data: /, '').trim();
+                        if (!line) return;
+                        try {
+                            const d = JSON.parse(line);
+                            if (d.type === 'progress') {
+                                document.getElementById('analyzeStatus').textContent = d.msg;
+                                document.getElementById('analyzeProgress').textContent = `${d.pct}% complete`;
+                            } else if (d.type === 'result') {
+                                renderResult(file.name, d);
+                            } else if (d.type === 'error') {
+                                throw new Error(d.msg);
+                            }
+                        } catch(e) { console.warn('SSE parse', e); }
+                    });
+                    pump();
+                });
+            }
+            pump();
+        })
+        .catch(() => {
+            console.warn('Server offline — using demo analysis');
+            setTimeout(() => renderResult(file.name, null), 2200);
+        });
 }
 
 function analyzeImage(file) {
