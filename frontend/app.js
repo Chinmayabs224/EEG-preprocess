@@ -162,25 +162,69 @@ function initCharts() {
         },
     });
 
-    // ── Class Distribution Doughnut ──
+    // ── Class Distribution — Grouped Bar (raw vs balanced) ──
     new Chart(document.getElementById('chartDistribution'), {
-        type: 'doughnut',
+        type: 'bar',
         data: {
             labels: ['Normal', 'Seizure'],
-            datasets: [{
-                data: [688878, 4641],
-                backgroundColor: ['rgba(0,212,255,.5)', 'rgba(239,68,68,.7)'],
-                borderWidth: 0,
-                hoverOffset: 8,
-            }],
+            datasets: [
+                {
+                    label: 'Raw Dataset',
+                    data: [688878, 4641],
+                    backgroundColor: ['rgba(0,212,255,.55)', 'rgba(239,68,68,.65)'],
+                    borderRadius: 5,
+                    borderSkipped: false,
+                },
+                {
+                    label: 'Balanced Training',
+                    data: [13923, 18564],
+                    backgroundColor: ['rgba(0,212,255,.25)', 'rgba(239,68,68,.30)'],
+                    borderRadius: 5,
+                    borderSkipped: false,
+                    borderWidth: 1,
+                    borderColor: ['rgba(0,212,255,.6)', 'rgba(239,68,68,.6)'],
+                },
+            ],
         },
         options: {
             responsive: true,
             maintainAspectRatio: true,
-            cutout: '70%',
+            indexAxis: 'y',
             plugins: {
-                legend: { position: 'bottom' },
-                tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.parsed.toLocaleString()} windows` } },
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const v = ctx.parsed.x;
+                            return ` ${ctx.dataset.label}: ${v.toLocaleString()} windows`;
+                        },
+                        afterBody: (items) => {
+                            if (items[0]?.datasetIndex === 0) {
+                                const ratio = (688878 / 4641).toFixed(0);
+                                return [`Imbalance ratio: ${ratio}:1`];
+                            }
+                            return [];
+                        }
+                    }
+                },
+                title: {
+                    display: true,
+                    text: 'Class Imbalance: 148:1  →  Balanced Training: 0.75:1',
+                    color: '#94a3b8',
+                    font: { size: 11 }
+                }
+            },
+            scales: {
+                x: {
+                    type: 'logarithmic',
+                    grid: { color: 'rgba(255,255,255,.04)' },
+                    ticks: {
+                        callback: v => v >= 1000 ? (v/1000).toFixed(0)+'k' : v,
+                        maxTicksLimit: 6,
+                    },
+                    title: { display: true, text: 'Windows (log scale)', color: '#64748b', font: { size: 10 } }
+                },
+                y: { grid: { display: false } }
             },
         },
     });
