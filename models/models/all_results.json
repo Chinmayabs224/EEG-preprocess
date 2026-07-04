@@ -1,0 +1,15 @@
+{
+  "lstm": {
+    "accuracy": 0.9835835305390612,
+    "precision": 0.02035870092098885,
+    "recall": 0.1486725663716814,
+    "f1": 0.035813259432956726,
+    "specificity": 0.9852991987663257,
+    "true_positives": 84,
+    "false_positives": 4042,
+    "true_negatives": 270909,
+    "false_negatives": 481,
+    "auc_roc": 0.7536517673318011,
+    "auc_pr": 0.0116909149143432
+  }
+}

@@ -51,7 +51,7 @@ plt.rcParams.update({
 
 GRAPHS_DIR = Path("./enhanced_report_graphs"); GRAPHS_DIR.mkdir(exist_ok=True)
 MODELS_DIR = Path("./models")
-SPIKES_DIR = Path("./output/spikes")
+SPIKES_DIR = Path("./output/balanced_spikes")
 N_TRAIN_SUBJ = 16
 
 TEAL    = "#0891b2"

@@ -35,7 +35,7 @@ C_GREEN = "#16a34a"; C_ORANGE = "#ea580c"
 
 GRAPHS_DIR  = Path("./report_graphs"); GRAPHS_DIR.mkdir(exist_ok=True)
 MODELS_DIR  = Path("./models")
-SPIKES_DIR  = Path("./output/spikes")
+SPIKES_DIR  = Path("./output/balanced_spikes")
 N_TRAIN_SUBJ = 16
 
 def save(fig, name):

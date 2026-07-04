@@ -445,6 +445,7 @@ body {
 .model-badge.cnn { background: rgba(124,58,237,.12); color: var(--purple); }
 .model-badge.transformer { background: rgba(16,185,129,.12); color: var(--green); }
 .model-badge.ensemble { background: rgba(245,158,11,.12); color: var(--amber); }
+.model-badge.svdd { background: rgba(239,68,68,.12); color: var(--red); }
 .model-status {
     font-size: .7rem;
     padding: 3px 8px;
